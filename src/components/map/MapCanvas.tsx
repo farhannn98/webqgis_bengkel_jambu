@@ -34,7 +34,6 @@ const DEFAULT_ZOOM = 14;
 const BASEMAP_URLS: Record<BasemapType, { url: string; attribution: string }> =
   {
     dark: {
-      // <-- UBAH INI: Pakai OpenStreetMap standar (diubah jadi gelap lewat CSS filter)
       url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
       attribution:
         '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
@@ -76,32 +75,39 @@ export default function MapCanvas({
   const activeTile = BASEMAP_URLS[currentBasemap] || BASEMAP_URLS.dark;
 
   return (
-    <div className="relative w-full h-full">
+    <div
+      className={`relative w-full h-full ${
+        currentBasemap === "dark" ? "dark-map-tiles" : ""
+      }`}
+    >
       <LeafletMap
         center={DEFAULT_CENTER}
         zoom={DEFAULT_ZOOM}
         zoomControl={false}
-        // <-- UBAH INI: Aktifkan class dark-map-tiles khusus saat mode dark dipilih
-        className={`w-full h-full ${currentBasemap === "dark" ? "dark-map-tiles" : ""}`}
+        className="w-full h-full"
       >
         <TileLayer
           key={currentBasemap}
           url={activeTile.url}
           attribution={activeTile.attribution}
           maxZoom={19}
-        />{" "}
+        />
+
         {/* In-App OSRM Route Polyline */}
         {routeCoordinates.length > 0 && (
           <RouteLayer coordinates={routeCoordinates} origin={routeOrigin} />
         )}
+
         {/* User Location GPS Pin */}
         {userLocation && <UserLocationMarker position={userLocation} />}
+
         {/* Pan Camera to Selected Bengkel (hanya jika tidak sedang menampilkan rute) */}
         {selectedBengkel && routeCoordinates.length === 0 && (
           <MapPanController
             target={[selectedBengkel.latitude, selectedBengkel.longitude]}
           />
         )}
+
         {/* Bengkel Markers */}
         {bengkelList.map((bengkel) => {
           const isSelected = selectedBengkel?.id === bengkel.id;
@@ -175,6 +181,7 @@ export default function MapCanvas({
             </Marker>
           );
         })}
+
         {/* Custom Map Controls */}
         <MapControls
           currentBasemap={currentBasemap}
