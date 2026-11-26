@@ -34,9 +34,9 @@ const DEFAULT_ZOOM = 14;
 const BASEMAP_URLS: Record<BasemapType, { url: string; attribution: string }> =
   {
     dark: {
-      url: "https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png",
+      url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
       attribution:
-        '&copy; <a href="https://stadiamaps.com/">Stadia Maps</a>, &copy; <a href="https://openmaptiles.org/">OpenMapTiles</a> &copy; <a href="https://openstreetmap.org">OpenStreetMap</a>',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
     },
     positron: {
       url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -49,7 +49,6 @@ const BASEMAP_URLS: Record<BasemapType, { url: string; attribution: string }> =
         "Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community",
     },
   };
-
 function MapPanController({ target }: { target: [number, number] | null }) {
   const map = useMap();
   React.useEffect(() => {
