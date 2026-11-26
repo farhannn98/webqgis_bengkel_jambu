@@ -34,9 +34,10 @@ const DEFAULT_ZOOM = 14;
 const BASEMAP_URLS: Record<BasemapType, { url: string; attribution: string }> =
   {
     dark: {
-      url: "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+      // <-- UBAH INI: Pakai OpenStreetMap standar (diubah jadi gelap lewat CSS filter)
+      url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
       attribution:
-        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     },
     positron: {
       url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
@@ -49,6 +50,7 @@ const BASEMAP_URLS: Record<BasemapType, { url: string; attribution: string }> =
         "Tiles &copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community",
     },
   };
+
 function MapPanController({ target }: { target: [number, number] | null }) {
   const map = useMap();
   React.useEffect(() => {
@@ -79,30 +81,27 @@ export default function MapCanvas({
         center={DEFAULT_CENTER}
         zoom={DEFAULT_ZOOM}
         zoomControl={false}
-        className="w-full h-full"
+        // <-- UBAH INI: Aktifkan class dark-map-tiles khusus saat mode dark dipilih
+        className={`w-full h-full ${currentBasemap === "dark" ? "dark-map-tiles" : ""}`}
       >
         <TileLayer
           key={currentBasemap}
           url={activeTile.url}
           attribution={activeTile.attribution}
           maxZoom={19}
-        />
-
+        />{" "}
         {/* In-App OSRM Route Polyline */}
         {routeCoordinates.length > 0 && (
           <RouteLayer coordinates={routeCoordinates} origin={routeOrigin} />
         )}
-
         {/* User Location GPS Pin */}
         {userLocation && <UserLocationMarker position={userLocation} />}
-
         {/* Pan Camera to Selected Bengkel (hanya jika tidak sedang menampilkan rute) */}
         {selectedBengkel && routeCoordinates.length === 0 && (
           <MapPanController
             target={[selectedBengkel.latitude, selectedBengkel.longitude]}
           />
         )}
-
         {/* Bengkel Markers */}
         {bengkelList.map((bengkel) => {
           const isSelected = selectedBengkel?.id === bengkel.id;
@@ -176,7 +175,6 @@ export default function MapCanvas({
             </Marker>
           );
         })}
-
         {/* Custom Map Controls */}
         <MapControls
           currentBasemap={currentBasemap}

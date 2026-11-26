@@ -180,3 +180,8 @@ body {
 .animate-gold-beacon {
   animation: gold-beacon 2s infinite ease-out;
 }
+
+/* Mengubah peta OpenStreetMap menjadi mode gelap otomatis */
+.dark-map-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
