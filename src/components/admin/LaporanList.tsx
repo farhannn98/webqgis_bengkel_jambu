@@ -1,0 +1,393 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import { Bengkel, LaporanBengkel } from "@/types/bengkel";
+import {
+  Check,
+  X,
+  MapPin,
+  Phone,
+  User,
+  Loader2,
+  Inbox,
+  Search,
+  RotateCcw,
+  Trash2,
+  MapPinned,
+  Wrench,
+  AlertTriangle,
+} from "lucide-react";
+
+interface LaporanListProps {
+  laporanList: LaporanBengkel[];
+  bengkelList: Bengkel[];
+  onRefresh: () => void;
+  onApproveNewBengkel: (laporan: LaporanBengkel) => void;
+  onEditRelatedBengkel: (bengkel: Bengkel) => void;
+}
+
+type LaporanFilter = "all" | "pending" | "disetujui" | "ditolak";
+
+export default function LaporanList({
+  laporanList,
+  bengkelList,
+  onRefresh,
+  onApproveNewBengkel,
+  onEditRelatedBengkel,
+}: LaporanListProps) {
+  const [loadingId, setLoadingId] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState<LaporanFilter>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const pendingCount = useMemo(
+    () => laporanList.filter((l) => l.status === "pending").length,
+    [laporanList],
+  );
+
+  const filteredList = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return laporanList.filter((item) => {
+      if (statusFilter !== "all" && item.status !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.nama_bengkel.toLowerCase().includes(q) ||
+        item.keterangan.toLowerCase().includes(q) ||
+        (item.alamat && item.alamat.toLowerCase().includes(q)) ||
+        (item.nama_pelapor && item.nama_pelapor.toLowerCase().includes(q))
+      );
+    });
+  }, [laporanList, statusFilter, searchQuery]);
+
+  const handleUpdateStatus = async (
+    id: string,
+    nextStatus: "pending" | "disetujui" | "ditolak",
+  ) => {
+    try {
+      setLoadingId(id);
+      const { createClient } = await import("@/lib/supabase/client");
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("laporan_bengkel")
+        .update({ status: nextStatus })
+        .eq("id", id);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      onRefresh();
+    } catch (err) {
+      alert(
+        "Gagal memperbarui status laporan: " +
+          (err instanceof Error ? err.message : "Error"),
+      );
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  const handleDeleteLaporan = async (id: string, namaBengkel: string) => {
+    if (
+      !confirm(
+        `Hapus permanen riwayat laporan untuk "${namaBengkel}"? Tindakan ini tidak dapat dibatalkan.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setLoadingId(id);
+      const { createClient } = await import("@/lib/supabase/client");
+      const supabase = createClient();
+      const { error } = await supabase
+        .from("laporan_bengkel")
+        .delete()
+        .eq("id", id);
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      onRefresh();
+    } catch (err) {
+      alert(
+        "Gagal menghapus laporan: " +
+          (err instanceof Error ? err.message : "Error"),
+      );
+    } finally {
+      setLoadingId(null);
+    }
+  };
+
+  return (
+    <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:shadow-none overflow-hidden">
+      {/* Header Toolbar */}
+      <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white tracking-tight">
+                Daftar Usulan & Laporan Warga
+              </h2>
+              <span
+                className={`px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border ${
+                  pendingCount > 0
+                    ? "bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
+                }`}
+              >
+                {pendingCount} MENUNGGU VERIFIKASI
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Kalibrasi titik koordinat usulan bengkel baru atau tindak lanjuti
+              laporan pembaruan data warga
+            </p>
+          </div>
+
+          {/* Search & Status Filter Tabs */}
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari bengkel / pelapor..."
+                className="w-full sm:w-52 pl-8 pr-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#1B4EF5]"
+              />
+            </div>
+
+            <div className="inline-flex p-1 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200/80 dark:border-slate-800 overflow-x-auto max-w-full">
+              {(
+                [
+                  { id: "all", label: "Semua" },
+                  { id: "pending", label: "Menunggu" },
+                  { id: "disetujui", label: "Disetujui" },
+                  { id: "ditolak", label: "Ditolak" },
+                ] as { id: LaporanFilter; label: string }[]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                    statusFilter === tab.id
+                      ? "bg-white dark:bg-slate-800 text-slate-950 dark:text-white shadow-2xs"
+                      : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* List Content */}
+      <div className="divide-y divide-slate-200/80 dark:divide-slate-800/80">
+        {filteredList.length === 0 ? (
+          <div className="py-12 px-4 flex flex-col items-center justify-center text-center">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-400 dark:text-slate-500 mb-2.5">
+              <Inbox className="w-5 h-5" />
+            </div>
+            <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Tidak ada laporan pada filter ini
+            </p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+              Usulan bengkel baru atau koreksi dari pengguna peta akan muncul di
+              sini.
+            </p>
+          </div>
+        ) : (
+          filteredList.map((item) => {
+            const hasCoords =
+              typeof item.latitude === "number" &&
+              typeof item.longitude === "number" &&
+              !Number.isNaN(item.latitude) &&
+              !Number.isNaN(item.longitude);
+
+            const relatedBengkel = item.bengkel_id
+              ? bengkelList.find((b) => b.id === item.bengkel_id) || null
+              : null;
+
+            return (
+              <div
+                key={item.id}
+                className="p-4 sm:p-5 hover:bg-slate-50/90 dark:hover:bg-slate-800/40 transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+              >
+                <div className="space-y-1.5 flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-bold text-xs sm:text-sm text-slate-950 dark:text-white">
+                      {item.nama_bengkel}
+                    </span>
+
+                    {/* Jenis Laporan Badge */}
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase border ${
+                        item.jenis_laporan === "bengkel_baru"
+                          ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                          : item.jenis_laporan === "koreksi_data"
+                            ? "bg-blue-50 dark:bg-blue-950/70 text-[#1B4EF5] dark:text-blue-300 border-blue-200 dark:border-blue-800"
+                            : "bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                      }`}
+                    >
+                      {item.jenis_laporan.replace("_", " ")}
+                    </span>
+
+                    {/* Status Badge */}
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold uppercase border ${
+                        item.status === "pending"
+                          ? "bg-amber-50 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+                          : item.status === "disetujui"
+                            ? "bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+                            : "bg-rose-50 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                      }`}
+                    >
+                      {item.status}
+                    </span>
+
+                    {/* Indikator Koordinat (Khusus Usulan Bengkel Baru) */}
+                    {item.jenis_laporan === "bengkel_baru" &&
+                      (hasCoords ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <MapPinned className="w-2.5 h-2.5 text-emerald-500" />
+                          {item.latitude!.toFixed(5)},{" "}
+                          {item.longitude!.toFixed(5)}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                          <AlertTriangle className="w-2.5 h-2.5" />
+                          Tanpa Koordinat Awal
+                        </span>
+                      ))}
+                  </div>
+
+                  <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                    {item.keterangan}
+                  </p>
+
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                    {item.alamat && (
+                      <span className="inline-flex items-center gap-1">
+                        <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>{item.alamat}</span>
+                      </span>
+                    )}
+                    {item.kontak && (
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <Phone className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>{item.kontak}</span>
+                      </span>
+                    )}
+                    {item.nama_pelapor && (
+                      <span className="inline-flex items-center gap-1">
+                        <User className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span>Pelapor: {item.nama_pelapor}</span>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Action Buttons */}
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {item.status === "pending" ? (
+                    <>
+                      {item.jenis_laporan === "bengkel_baru" ? (
+                        <button
+                          type="button"
+                          onClick={() => onApproveNewBengkel(item)}
+                          disabled={loadingId === item.id}
+                          className="inline-flex items-center gap-1.5 py-2 px-3 rounded-lg bg-[#1B4EF5] hover:bg-[#153ECC] text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          <MapPinned className="w-3.5 h-3.5" />
+                          <span>Tinjau & Kalibrasi ke Peta</span>
+                        </button>
+                      ) : (
+                        <>
+                          {relatedBengkel && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onEditRelatedBengkel(relatedBengkel)
+                              }
+                              disabled={loadingId === item.id}
+                              className="inline-flex items-center gap-1.5 py-2 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <Wrench className="w-3.5 h-3.5 text-[#1B4EF5]" />
+                              <span>Edit Bengkel</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateStatus(item.id, "disetujui")
+                            }
+                            disabled={loadingId === item.id}
+                            className="inline-flex items-center gap-1.5 py-2 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {loadingId === item.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Check className="w-3.5 h-3.5" />
+                            )}
+                            <span>Tandai Selesai</span>
+                          </button>
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateStatus(item.id, "ditolak")}
+                        disabled={loadingId === item.id}
+                        className="inline-flex items-center gap-1.5 py-2 px-3 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Tolak</span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleUpdateStatus(item.id, "pending")}
+                        disabled={loadingId === item.id}
+                        title="Kembalikan status menjadi Menunggu Verifikasi"
+                        className="inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        {loadingId === item.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
+                        <span>Reset</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteLaporan(item.id, item.nama_bengkel)
+                        }
+                        disabled={loadingId === item.id}
+                        title="Hapus Riwayat Laporan"
+                        className="inline-flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-medium transition-colors disabled:opacity-50 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Hapus</span>
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
