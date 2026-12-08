@@ -3,6 +3,7 @@
 import React, { useRef, useMemo, useEffect } from 'react';
 import { MapContainer, TileLayer, Marker, useMapEvents, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import { MapPin } from 'lucide-react';
 
 interface PinPickerCanvasProps {
   latitude: number;
@@ -93,7 +94,7 @@ export default function PinPickerCanvas({
   );
 
   return (
-    <div className="relative w-full h-64 rounded-2xl overflow-hidden border border-slate-700 shadow-inner">
+    <div className="relative w-full h-64 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 shadow-inner">
       <MapContainer
         center={center}
         zoom={15}
@@ -119,9 +120,12 @@ export default function PinPickerCanvas({
       </MapContainer>
 
       {/* Floating Info Pill */}
-      <div className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between px-3 py-1.5 rounded-xl bg-slate-950/85 backdrop-blur-md text-[11px] text-slate-300 border border-slate-800 pointer-events-none">
-        <span>📍 Klik peta atau geser (drag) pin untuk mengubah posisi</span>
-        <span className="font-mono text-cyan-400 font-semibold hidden sm:inline">
+      <div className="absolute bottom-2 left-2 right-2 z-20 flex items-center justify-between px-3 py-1.5 rounded-lg bg-white/90 dark:bg-[#111114]/90 backdrop-blur-md text-[11px] text-zinc-700 dark:text-zinc-300 border border-zinc-200/80 dark:border-zinc-800 pointer-events-none">
+        <span className="inline-flex items-center gap-1.5">
+          <MapPin className="w-3.5 h-3.5 text-cyan-500 shrink-0" />
+          <span>Klik peta atau geser (drag) pin untuk mengubah posisi</span>
+        </span>
+        <span className="font-mono text-cyan-600 dark:text-cyan-400 font-semibold hidden sm:inline">
           {isValidCoord ? `${latitude.toFixed(5)}, ${longitude.toFixed(5)}` : 'Koordinat tidak valid'}
         </span>
       </div>

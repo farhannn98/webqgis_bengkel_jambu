@@ -44,6 +44,15 @@ export interface LaporanBengkel {
   kontak: string | null;
   keterangan: string;
   nama_pelapor: string | null;
+  kode_usulan?: string | null;
+  alasan_penolakan?: string | null;
+  is_24_jam?: boolean;
+  jam_buka?: string | null;
+  jam_tutup?: string | null;
+  hari_libur?: string | null;
+  jam_operasional?: string | null;
+  layanan?: string[];
+  foto_url?: string | null;
   status: StatusLaporan;
   created_at: string;
 }

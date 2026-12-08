@@ -29,7 +29,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="id" className={`h-full antialiased ${plusJakartaSans.variable}`} suppressHydrationWarning>
-      <body className="h-full w-full overflow-hidden bg-zinc-100 dark:bg-neutral-950 text-zinc-900 dark:text-neutral-100 font-sans select-none touch-manipulation antialiased">
+      <body className="min-h-full w-full overflow-x-hidden bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 font-sans antialiased">
         {children}
       </body>
     </html>

@@ -14,8 +14,8 @@ interface PinPickerMapProps {
 const PinPickerCanvas = dynamic(() => import('./PinPickerCanvas'), {
   ssr: false,
   loading: () => (
-    <div className="w-full h-56 rounded-2xl bg-slate-900 border border-slate-800 flex flex-col items-center justify-center gap-2 text-slate-400">
-      <Loader2 className="w-6 h-6 animate-spin text-cyan-500" />
+    <div className="w-full h-64 rounded-xl bg-zinc-100 dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center gap-2 text-zinc-500 dark:text-zinc-400">
+      <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
       <span className="text-xs">Memuat Mini-Map Click-to-Pin...</span>
     </div>
   ),

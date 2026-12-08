@@ -1,7 +1,21 @@
 'use client';
 
 import React from 'react';
-import { Search, X, Sparkles, Clock, Wrench, ShieldAlert } from 'lucide-react';
+import {
+  Search,
+  X,
+  Sparkles,
+  Clock,
+  Wrench,
+  ShieldAlert,
+  FileSearch,
+  Gauge,
+  Cog,
+  Disc,
+  Zap,
+  Droplets,
+  LifeBuoy,
+} from 'lucide-react';
 
 interface FloatingSearchBarProps {
   searchQuery: string;
@@ -9,15 +23,21 @@ interface FloatingSearchBarProps {
   selectedCategory: string;
   onCategoryChange: (cat: string) => void;
   onOpenReportModal: () => void;
+  onOpenMyReportsModal: () => void;
 }
 
 const CATEGORIES = [
   { id: 'Semua', label: 'Semua', icon: Sparkles },
   { id: 'Buka Sekarang', label: 'Buka Sekarang', icon: Clock },
   { id: '24 Jam', label: 'Siaga 24 Jam', icon: ShieldAlert },
-  { id: 'Tambal Ban', label: 'Tambal Ban', icon: Wrench },
-  { id: 'Ganti Oli', label: 'Ganti Oli', icon: Wrench },
   { id: 'Servis Rutin', label: 'Servis Rutin', icon: Wrench },
+  { id: 'Ganti Oli', label: 'Ganti Oli', icon: Droplets },
+  { id: 'Tambal Ban', label: 'Tambal Ban', icon: Wrench },
+  { id: 'Tune Up', label: 'Tune Up', icon: Gauge },
+  { id: 'Sparepart', label: 'Sparepart', icon: Cog },
+  { id: 'Perbaikan Rem', label: 'Perbaikan Rem', icon: Disc },
+  { id: 'Servis Darurat', label: 'Servis Darurat', icon: LifeBuoy },
+  { id: 'Kelistrikan Motor', label: 'Kelistrikan Motor', icon: Zap },
 ];
 
 export default function FloatingSearchBar({
@@ -26,6 +46,7 @@ export default function FloatingSearchBar({
   selectedCategory,
   onCategoryChange,
   onOpenReportModal,
+  onOpenMyReportsModal,
 }: FloatingSearchBarProps) {
   return (
     <div className="flex flex-col gap-2 w-full">
@@ -71,12 +92,20 @@ export default function FloatingSearchBar({
           );
         })}
 
-        {/* Lapor Koreksi / Tambah Bengkel Quick Chip */}
+        {/* Usul Bengkel & Status Usulan Quick Chips */}
         <button
           onClick={onOpenReportModal}
           className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap bg-zinc-900/5 dark:bg-white/5 text-zinc-800 dark:text-zinc-300 border border-black/10 dark:border-white/10 backdrop-blur-md hover:bg-zinc-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
         >
           <span>+ Usul Bengkel</span>
+        </button>
+
+        <button
+          onClick={onOpenMyReportsModal}
+          className="flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap bg-zinc-900/5 dark:bg-white/5 text-zinc-800 dark:text-zinc-300 border border-black/10 dark:border-white/10 backdrop-blur-md hover:bg-zinc-900/10 dark:hover:bg-white/10 transition-colors cursor-pointer"
+        >
+          <FileSearch className="w-3 h-3" />
+          <span>Status Usulan</span>
         </button>
       </div>
     </div>

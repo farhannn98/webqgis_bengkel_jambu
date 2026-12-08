@@ -6,6 +6,12 @@ import PinPickerMap from "./PinPickerMap";
 import { createClient } from "@/lib/supabase/client";
 import { calculateHaversineDistance } from "@/lib/geo-utils";
 import {
+  AVAILABLE_LAYANAN,
+  STORAGE_BUCKET,
+  compressImageFile,
+  dataUrlToBlob,
+} from "@/lib/image-utils";
+import {
   X,
   Upload,
   Loader2,
@@ -30,24 +36,11 @@ interface BengkelFormModalProps {
   onSuccess: () => void;
 }
 
-const AVAILABLE_LAYANAN = [
-  "Servis Rutin",
-  "Ganti Oli",
-  "Tambal Ban",
-  "Tune Up",
-  "Sparepart",
-  "Perbaikan Rem",
-  "Servis Darurat",
-  "Kelistrikan Motor",
-  "Buka 24 Jam",
-];
-
 const DESA_JAMBU_CENTER = {
   latitude: -6.526,
   longitude: 110.7108,
 };
 const MAX_RADIUS_METERS = 3500;
-const STORAGE_BUCKET = "bengkel-photos";
 
 function extractStoragePath(publicUrl: string): string | null {
   if (!publicUrl) return null;
@@ -55,55 +48,6 @@ function extractStoragePath(publicUrl: string): string | null {
   const idx = publicUrl.indexOf(marker);
   if (idx === -1) return null;
   return decodeURIComponent(publicUrl.slice(idx + marker.length));
-}
-
-async function compressImageFile(file: File): Promise<Blob> {
-  return new Promise((resolve, reject) => {
-    const img = new window.Image();
-    const objectUrl = URL.createObjectURL(file);
-
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl);
-      const maxWidth = 1200;
-      let width = img.width;
-      let height = img.height;
-
-      if (width > maxWidth) {
-        height = Math.round((height * maxWidth) / width);
-        width = maxWidth;
-      }
-
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-
-      if (!ctx) {
-        resolve(file);
-        return;
-      }
-
-      ctx.drawImage(img, 0, 0, width, height);
-      canvas.toBlob(
-        (blob) => {
-          if (blob) {
-            resolve(blob);
-          } else {
-            resolve(file);
-          }
-        },
-        "image/webp",
-        0.82,
-      );
-    };
-
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error("Gagal memproses file gambar."));
-    };
-
-    img.src = objectUrl;
-  });
 }
 
 export default function BengkelFormModal({
@@ -263,24 +207,54 @@ export default function BengkelFormModal({
 
   useEffect(() => {
     if (bengkel) {
-      setNamaBengkel(bengkel.nama_bengkel);
-      setLatitude(bengkel.latitude);
-      setLongitude(bengkel.longitude);
-      setCoordPasteInput(`${bengkel.latitude}, ${bengkel.longitude}`);
-      setAlamat(bengkel.alamat);
-      setJamOperasional(bengkel.jam_operasional);
-      setJamBuka(bengkel.jam_buka || "08:00");
-      setJamTutup(bengkel.jam_tutup || "17:00");
-      setHariLibur(bengkel.hari_libur || "");
-      setIs24Jam(bengkel.is_24_jam);
+      // Jika sekaligus membawa draftFromLaporan (mode Terapkan Koreksi), overlay field dari laporan warga
+      const hasLapLat =
+        draftFromLaporan &&
+        typeof draftFromLaporan.latitude === "number" &&
+        !isNaN(draftFromLaporan.latitude) &&
+        draftFromLaporan.latitude >= -90 &&
+        draftFromLaporan.latitude <= 90;
+      const hasLapLng =
+        draftFromLaporan &&
+        typeof draftFromLaporan.longitude === "number" &&
+        !isNaN(draftFromLaporan.longitude) &&
+        draftFromLaporan.longitude >= -180 &&
+        draftFromLaporan.longitude <= 180;
+
+      const initLat = hasLapLat ? draftFromLaporan!.latitude! : bengkel.latitude;
+      const initLng = hasLapLng ? draftFromLaporan!.longitude! : bengkel.longitude;
+
+      setNamaBengkel(draftFromLaporan?.nama_bengkel || bengkel.nama_bengkel);
+      setLatitude(initLat);
+      setLongitude(initLng);
+      setCoordPasteInput(`${initLat}, ${initLng}`);
+      setAlamat(draftFromLaporan?.alamat || bengkel.alamat);
+
+      const use24 =
+        draftFromLaporan?.is_24_jam !== undefined
+          ? draftFromLaporan.is_24_jam
+          : bengkel.is_24_jam;
+      setIs24Jam(use24);
+      setJamBuka(draftFromLaporan?.jam_buka || bengkel.jam_buka || "08:00");
+      setJamTutup(draftFromLaporan?.jam_tutup || bengkel.jam_tutup || "17:00");
+      setHariLibur(draftFromLaporan?.hari_libur ?? bengkel.hari_libur ?? "");
+      setJamOperasional(
+        draftFromLaporan?.jam_operasional || bengkel.jam_operasional,
+      );
+
       setPenggunaanLahan(bengkel.penggunaan_lahan || "Jasa / Komersial");
-      setLayanan(bengkel.layanan || []);
-      setKontak(bengkel.kontak);
+      setLayanan(
+        draftFromLaporan?.layanan && draftFromLaporan.layanan.length > 0
+          ? draftFromLaporan.layanan
+          : bengkel.layanan || [],
+      );
+      setKontak(draftFromLaporan?.kontak || bengkel.kontak);
+
       const currentPhoto = bengkel.foto_url || "";
-      setFotoUrl(currentPhoto);
+      setFotoUrl(draftFromLaporan?.foto_url || currentPhoto);
       setInitialFotoUrl(currentPhoto);
     } else if (draftFromLaporan) {
-      // Mode kalibrasi dari usulan laporan warga
+      // Mode publikasi bengkel baru dari usulan laporan warga
       const hasValidLat =
         typeof draftFromLaporan.latitude === "number" &&
         !isNaN(draftFromLaporan.latitude) &&
@@ -299,20 +273,28 @@ export default function BengkelFormModal({
         ? draftFromLaporan.longitude!
         : DESA_JAMBU_CENTER.longitude;
 
+      const use24 = Boolean(draftFromLaporan.is_24_jam);
       setNamaBengkel(draftFromLaporan.nama_bengkel || "");
       setLatitude(initLat);
       setLongitude(initLng);
       setCoordPasteInput(`${initLat}, ${initLng}`);
       setAlamat(draftFromLaporan.alamat || "");
-      setJamOperasional("08:00 - 17:00 WIB");
-      setJamBuka("08:00");
-      setJamTutup("17:00");
-      setHariLibur("");
-      setIs24Jam(false);
+      setIs24Jam(use24);
+      setJamBuka(draftFromLaporan.jam_buka || "08:00");
+      setJamTutup(draftFromLaporan.jam_tutup || "17:00");
+      setHariLibur(draftFromLaporan.hari_libur || "");
+      setJamOperasional(
+        draftFromLaporan.jam_operasional ||
+          (use24 ? "Buka 24 Jam (Siaga Darurat)" : "08:00 - 17:00 WIB"),
+      );
       setPenggunaanLahan("Jasa / Komersial");
-      setLayanan(["Servis Rutin", "Ganti Oli"]);
+      setLayanan(
+        draftFromLaporan.layanan && draftFromLaporan.layanan.length > 0
+          ? draftFromLaporan.layanan
+          : ["Servis Rutin", "Ganti Oli"],
+      );
       setKontak(draftFromLaporan.kontak || "-");
-      setFotoUrl("");
+      setFotoUrl(draftFromLaporan.foto_url || "");
       setInitialFotoUrl("");
     } else {
       setNamaBengkel("");
@@ -463,7 +445,27 @@ export default function BengkelFormModal({
       setIsSubmitting(true);
       const url = bengkel ? `/api/bengkel/${bengkel.id}` : "/api/bengkel";
       const method = bengkel ? "PUT" : "POST";
-      const finalFotoUrl = fotoUrl.trim() || null;
+      let finalFotoUrl = fotoUrl.trim() || null;
+
+      // Jika foto berasal dari fallback Data URL usulan warga, unggah ke Supabase Storage sekarang sebagai Admin
+      if (finalFotoUrl && finalFotoUrl.startsWith("data:image/")) {
+        const supabase = createClient();
+        const blob = await dataUrlToBlob(finalFotoUrl);
+        const fileName = `approved-${Date.now()}-${Math.random().toString(36).substring(2, 9)}.webp`;
+        const filePath = `photos/${fileName}`;
+        const { error: uploadErr } = await supabase.storage
+          .from(STORAGE_BUCKET)
+          .upload(filePath, blob, {
+            contentType: blob.type || "image/webp",
+            upsert: false,
+          });
+        if (!uploadErr) {
+          const {
+            data: { publicUrl },
+          } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(filePath);
+          finalFotoUrl = publicUrl;
+        }
+      }
 
       const payload = {
         nama_bengkel: namaBengkel.trim(),
@@ -541,23 +543,23 @@ export default function BengkelFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 dark:bg-black/75 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="relative w-full max-w-2xl rounded-2xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 dark:bg-black/80 backdrop-blur-xs animate-in fade-in duration-150">
+      <div className="relative w-full max-w-2xl rounded-2xl bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
         {/* Modal Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0B0F19] flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-zinc-50/70 dark:bg-[#0c0c0e] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-[#1B4EF5]/10 text-[#1B4EF5] dark:text-blue-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-800 text-white dark:text-emerald-400 border border-transparent dark:border-zinc-700 flex items-center justify-center">
               <MapPin className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm sm:text-base font-bold text-slate-950 dark:text-white tracking-tight">
+              <h3 className="text-sm sm:text-base font-bold text-zinc-950 dark:text-white tracking-tight">
                 {bengkel
                   ? "Edit Data Bengkel"
                   : draftFromLaporan
                     ? "Verifikasi & Kalibrasi Usulan Warga"
                     : "Tambah Titik Bengkel Baru"}
               </h3>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                 {draftFromLaporan
                   ? "Sesuaikan posisi pin di peta sebelum mempublikasikan bengkel ke peta utama"
                   : "Kalibrasi titik koordinat spasial dan informasi operasional bengkel"}
@@ -568,7 +570,7 @@ export default function BengkelFormModal({
           <button
             type="button"
             onClick={handleCancelAndClose}
-            className="p-1.5 rounded-lg hover:bg-slate-200/70 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+            className="p-1.5 rounded-lg hover:bg-zinc-200/70 dark:hover:bg-zinc-800 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -581,21 +583,21 @@ export default function BengkelFormModal({
         >
           {/* Banner Info Pelapor (khusus mode kalibrasi laporan warga) */}
           {draftFromLaporan && (
-            <div className="p-3.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/80 text-xs space-y-1.5">
+            <div className="p-3.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800/60 text-xs space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-bold text-blue-800 dark:text-blue-300">
+                <span className="inline-flex items-center gap-1.5 font-bold text-cyan-800 dark:text-cyan-300">
                   <MessageSquareText className="w-3.5 h-3.5" />
                   Catatan dari Pelapor (
                   {draftFromLaporan.nama_pelapor || "Warga Anonim"}):
                 </span>
                 {(!draftFromLaporan.latitude ||
                   !draftFromLaporan.longitude) && (
-                  <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                  <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
                     Tanpa Koordinat Awal — Geser Pin Manual
                   </span>
                 )}
               </div>
-              <p className="text-blue-900/90 dark:text-blue-200/90 leading-relaxed">
+              <p className="text-cyan-900/90 dark:text-cyan-200/90 leading-relaxed">
                 &ldquo;{draftFromLaporan.keterangan}&rdquo;
               </p>
             </div>
@@ -603,21 +605,21 @@ export default function BengkelFormModal({
 
           {/* General Error Banner */}
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
           {/* Section Koordinat & Mini-Map */}
-          <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#0B0F19] border border-slate-200/90 dark:border-slate-800 space-y-3">
+          <div className="p-4 rounded-xl bg-zinc-50/80 dark:bg-[#09090b] border border-zinc-200/90 dark:border-zinc-800 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-              <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+              <label className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
                 Titik Koordinat Spasial (Click-to-Pin / Geser Pin)
               </label>
 
               {isCheckingRoad ? (
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#1B4EF5] dark:text-blue-400">
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-cyan-600 dark:text-cyan-400">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   Memeriksa akses jalan...
                 </span>
@@ -631,18 +633,18 @@ export default function BengkelFormModal({
 
             {/* Quick Paste Bar */}
             <div className="relative flex items-center">
-              <ClipboardPaste className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-3 pointer-events-none" />
+              <ClipboardPaste className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 pointer-events-none" />
               <input
                 type="text"
                 value={coordPasteInput}
                 onChange={(e) => handleParsePasteCoord(e.target.value)}
                 placeholder="Tempel koordinat dari Google Maps (contoh: -6.5261, 110.7109)..."
-                className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus:outline-none focus:ring-2 focus:ring-[#1B4EF5]/20 focus:border-[#1B4EF5] font-mono transition-colors"
+                className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:focus:ring-white/10 focus:border-zinc-900 dark:focus:border-zinc-500 font-mono transition-colors"
               />
             </div>
 
             {/* Mini Map Canvas */}
-            <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800">
+            <div className="rounded-xl overflow-hidden">
               <PinPickerMap
                 latitude={latitude}
                 longitude={longitude}
@@ -659,7 +661,7 @@ export default function BengkelFormModal({
             {/* Manual Lat & Lng Inputs */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                   Latitude (-90 s.d. 90)
                 </span>
                 <input
@@ -672,15 +674,15 @@ export default function BengkelFormModal({
                     setCoordPasteInput(`${val}, ${longitude}`);
                   }}
                   required
-                  className={`w-full px-3 py-2 rounded-lg bg-white dark:bg-[#111827] border text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none ${
+                  className={`w-full px-3 py-2 rounded-lg bg-white dark:bg-[#111114] border text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none ${
                     coordValidationError
                       ? "border-rose-500 focus:border-rose-500"
-                      : "border-slate-200 dark:border-slate-700 focus:border-[#1B4EF5]"
+                      : "border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-500"
                   }`}
                 />
               </div>
               <div>
-                <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                   Longitude (-180 s.d. 180)
                 </span>
                 <input
@@ -693,10 +695,10 @@ export default function BengkelFormModal({
                     setCoordPasteInput(`${latitude}, ${val}`);
                   }}
                   required
-                  className={`w-full px-3 py-2 rounded-lg bg-white dark:bg-[#111827] border text-xs text-slate-900 dark:text-slate-100 font-mono focus:outline-none ${
+                  className={`w-full px-3 py-2 rounded-lg bg-white dark:bg-[#111114] border text-xs text-zinc-900 dark:text-zinc-100 font-mono focus:outline-none ${
                     coordValidationError
                       ? "border-rose-500 focus:border-rose-500"
-                      : "border-slate-200 dark:border-slate-700 focus:border-[#1B4EF5]"
+                      : "border-zinc-200 dark:border-zinc-800 focus:border-zinc-900 dark:focus:border-zinc-500"
                   }`}
                 />
               </div>
@@ -704,14 +706,14 @@ export default function BengkelFormModal({
 
             {/* Validasi & Warning Alerts */}
             {coordValidationError && (
-              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
+              <div className="p-2.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/70 text-rose-700 dark:text-rose-300 text-xs flex items-start gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                 <span>{coordValidationError}</span>
               </div>
             )}
 
             {geofenceWarning && !coordValidationError && (
-              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <div>
                   <span className="font-semibold block">
@@ -723,7 +725,7 @@ export default function BengkelFormModal({
             )}
 
             {roadWarning && !coordValidationError && (
-              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+              <div className="p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
                 <Navigation className="w-4 h-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <div>
                   <span className="font-semibold block">
@@ -738,7 +740,7 @@ export default function BengkelFormModal({
           {/* Nama Bengkel & Kontak */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                 Nama Bengkel <span className="text-rose-500">*</span>
               </label>
               <input
@@ -747,11 +749,11 @@ export default function BengkelFormModal({
                 onChange={(e) => setNamaBengkel(e.target.value)}
                 placeholder="Contoh: MRJ GARAGE"
                 required
-                className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B4EF5]/20 focus:border-[#1B4EF5]"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:focus:ring-white/10 focus:border-zinc-900 dark:focus:border-zinc-500"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                 No. WhatsApp / Kontak <span className="text-rose-500">*</span>
               </label>
               <input
@@ -760,14 +762,14 @@ export default function BengkelFormModal({
                 onChange={(e) => setKontak(e.target.value)}
                 placeholder="081234567xxx"
                 required
-                className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 text-xs font-mono text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B4EF5]/20 focus:border-[#1B4EF5]"
+                className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:focus:ring-white/10 focus:border-zinc-900 dark:focus:border-zinc-500"
               />
             </div>
           </div>
 
           {/* Alamat Lengkap */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
               Alamat Lengkap <span className="text-rose-500">*</span>
             </label>
             <input
@@ -776,18 +778,18 @@ export default function BengkelFormModal({
               onChange={(e) => setAlamat(e.target.value)}
               placeholder="Jl. Jepara - Bangsri RW 1, Desa Jambu, Kec. Mlonggo"
               required
-              className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#1B4EF5]/20 focus:border-[#1B4EF5]"
+              className="w-full px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#09090b] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:ring-2 focus:ring-zinc-900/10 dark:focus:ring-white/10 focus:border-zinc-900 dark:focus:border-zinc-500"
             />
           </div>
 
           {/* Status 24 Jam & Jam Operasional */}
-          <div className="p-4 rounded-xl bg-slate-50/80 dark:bg-[#0B0F19] border border-slate-200/90 dark:border-slate-800 space-y-3">
+          <div className="p-4 rounded-xl bg-zinc-50/80 dark:bg-[#09090b] border border-zinc-200/90 dark:border-zinc-800 space-y-3">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
                   Status Siaga Darurat 24 Jam
                 </span>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
                   Aktifkan jika bengkel melayani darurat 24 jam non-stop
                 </p>
               </div>
@@ -795,36 +797,36 @@ export default function BengkelFormModal({
                 type="checkbox"
                 checked={is24Jam}
                 onChange={(e) => setIs24Jam(e.target.checked)}
-                className="w-4 h-4 rounded accent-[#1B4EF5] cursor-pointer"
+                className="w-4 h-4 rounded accent-zinc-900 dark:accent-emerald-500 cursor-pointer"
               />
             </div>
 
             {!is24Jam && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-slate-200/80 dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3 border-t border-zinc-200/80 dark:border-zinc-800">
                 <div>
-                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                  <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                     Jam Buka
                   </span>
                   <input
                     type="time"
                     value={jamBuka}
                     onChange={(e) => setJamBuka(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100"
                   />
                 </div>
                 <div>
-                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                  <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                     Jam Tutup
                   </span>
                   <input
                     type="time"
                     value={jamTutup}
                     onChange={(e) => setJamTutup(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100"
                   />
                 </div>
                 <div>
-                  <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
+                  <span className="block text-[11px] font-medium text-zinc-500 dark:text-zinc-400 mb-1">
                     Hari Libur
                   </span>
                   <input
@@ -832,7 +834,7 @@ export default function BengkelFormModal({
                     value={hariLibur}
                     onChange={(e) => setHariLibur(e.target.value)}
                     placeholder="Contoh: Minggu"
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-slate-100"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-900 dark:text-zinc-100"
                   />
                 </div>
               </div>
@@ -841,7 +843,7 @@ export default function BengkelFormModal({
 
           {/* Layanan Checklist */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+            <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">
               Layanan yang Disediakan
             </label>
             <div className="flex flex-wrap gap-1.5">
@@ -854,8 +856,8 @@ export default function BengkelFormModal({
                     onClick={() => handleLayananToggle(lay)}
                     className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-[#1B4EF5] text-white border-[#1B4EF5]"
-                        : "bg-slate-50 dark:bg-[#0B0F19] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+                        ? "bg-zinc-900 dark:bg-white text-white dark:text-zinc-950 border-zinc-900 dark:border-white font-semibold"
+                        : "bg-zinc-50 dark:bg-[#09090b] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800"
                     }`}
                   >
                     {lay}
@@ -868,10 +870,10 @@ export default function BengkelFormModal({
           {/* Foto Utama Bengkel */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                 Foto Utama Bengkel (1 Foto Tampak Depan)
               </label>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              <span className="text-[11px] text-zinc-400 dark:text-zinc-500">
                 JPG, PNG, WebP • Otomatis dikompresi
               </span>
             </div>
@@ -886,8 +888,8 @@ export default function BengkelFormModal({
             />
 
             {fotoUrl ? (
-              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19]">
-                <div className="relative h-44 sm:h-48 w-full bg-slate-200/70 dark:bg-slate-900 overflow-hidden">
+              <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#09090b]">
+                <div className="relative h-44 sm:h-48 w-full bg-zinc-200/70 dark:bg-zinc-900 overflow-hidden">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={fotoUrl}
@@ -896,14 +898,14 @@ export default function BengkelFormModal({
                   />
 
                   {isUploading && (
-                    <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white text-xs font-medium">
-                      <Loader2 className="w-5 h-5 animate-spin text-blue-400" />
+                    <div className="absolute inset-0 bg-black/60 backdrop-blur-xs flex flex-col items-center justify-center gap-2 text-white text-xs font-medium">
+                      <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
                       <span>Mengoptimalkan & mengganti foto...</span>
                     </div>
                   )}
                 </div>
 
-                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-[#111827] border-t border-slate-200 dark:border-slate-800">
+                <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 bg-white dark:bg-[#111114] border-t border-zinc-200 dark:border-zinc-800">
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
                     <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                     <span>Foto utama terpasang</span>
@@ -914,7 +916,7 @@ export default function BengkelFormModal({
                       type="button"
                       disabled={isUploading}
                       onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-100 dark:bg-zinc-900 hover:bg-zinc-200/80 dark:hover:bg-zinc-800 text-zinc-800 dark:text-zinc-200 border border-zinc-200 dark:border-zinc-800 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       <RefreshCw
                         className={`w-3 h-3 ${isUploading ? "animate-spin" : ""}`}
@@ -926,7 +928,7 @@ export default function BengkelFormModal({
                       type="button"
                       disabled={isUploading}
                       onClick={handleRemovePhoto}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/70 text-xs font-semibold transition-colors disabled:opacity-50 cursor-pointer"
                     >
                       <Trash2 className="w-3 h-3" />
                       <span>Hapus Foto</span>
@@ -945,31 +947,31 @@ export default function BengkelFormModal({
                 onDrop={handleDropFile}
                 className={`rounded-xl border-2 border-dashed p-6 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
                   isDraggingFile
-                    ? "border-[#1B4EF5] bg-[#1B4EF5]/5"
-                    : "border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-[#0B0F19] hover:border-[#1B4EF5]/70 hover:bg-slate-100/70 dark:hover:bg-slate-900/70"
+                    ? "border-emerald-500 bg-emerald-500/5"
+                    : "border-zinc-300 dark:border-zinc-700 bg-zinc-50/70 dark:bg-[#09090b] hover:border-zinc-500 dark:hover:border-zinc-500 hover:bg-zinc-100/70 dark:hover:bg-zinc-900/70"
                 }`}
               >
                 {isUploading ? (
                   <>
-                    <Loader2 className="w-6 h-6 animate-spin text-[#1B4EF5] mb-2" />
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <Loader2 className="w-6 h-6 animate-spin text-emerald-500 mb-2" />
+                    <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                       Mengompresi & mengunggah foto...
                     </p>
                   </>
                 ) : (
                   <>
-                    <div className="w-10 h-10 rounded-xl bg-[#1B4EF5]/10 text-[#1B4EF5] dark:text-blue-400 flex items-center justify-center mb-2.5">
+                    <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center mb-2.5">
                       <Camera className="w-5 h-5" />
                     </div>
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                       Klik untuk pilih foto atau seret gambar ke area ini
                     </p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                    <p className="text-[11px] text-zinc-400 dark:text-zinc-500 mt-1">
                       Disarankan foto horizontal tampak depan bengkel (maks. 8
                       MB)
                     </p>
-                    <span className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 shadow-2xs">
-                      <Upload className="w-3.5 h-3.5 text-[#1B4EF5]" />
+                    <span className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-xs font-semibold text-zinc-700 dark:text-zinc-200 shadow-2xs">
+                      <Upload className="w-3.5 h-3.5 text-emerald-500" />
                       <span>Pilih Foto</span>
                     </span>
                   </>
@@ -979,11 +981,11 @@ export default function BengkelFormModal({
           </div>
 
           {/* Footer Submit */}
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
+          <div className="pt-4 border-t border-zinc-200/80 dark:border-zinc-800 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={handleCancelAndClose}
-              className="py-2.5 px-4 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="py-2.5 px-4 rounded-xl text-xs font-semibold text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               Batal
             </button>
@@ -992,7 +994,7 @@ export default function BengkelFormModal({
               disabled={
                 isSubmitting || isUploading || Boolean(coordValidationError)
               }
-              className="inline-flex items-center gap-2 py-2.5 px-5 rounded-lg bg-[#1B4EF5] hover:bg-[#153ECC] text-white font-semibold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              className="inline-flex items-center gap-2 py-2.5 px-5 rounded-xl bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 font-semibold text-xs transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             >
               {isSubmitting ? (
                 <>

@@ -8,6 +8,7 @@ import BengkelSidebar from "@/components/user/BengkelSidebar";
 import BengkelDetailModal from "@/components/user/BengkelDetailModal";
 import EmergencyButton from "@/components/user/EmergencyButton";
 import ReportModal from "@/components/user/ReportModal";
+import MyReportsModal from "@/components/user/MyReportsModal";
 import { Bengkel, BengkelWithDistance } from "@/types/bengkel";
 import { calculateHaversineDistance, formatDistance } from "@/lib/geo-utils";
 import { getBengkelRealtimeStatus } from "@/lib/schedule-utils";
@@ -143,6 +144,7 @@ export default function WebGISPage() {
 
   // Modals & Theme
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
+  const [isMyReportsOpen, setIsMyReportsOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(true);
   const [showLegend, setShowLegend] = useState(false);
 
@@ -392,6 +394,7 @@ export default function WebGISPage() {
             selectedCategory={selectedCategory}
             onCategoryChange={setSelectedCategory}
             onOpenReportModal={() => setIsReportModalOpen(true)}
+            onOpenMyReportsModal={() => setIsMyReportsOpen(true)}
           />
         </div>
         <EmergencyButton
@@ -408,6 +411,7 @@ export default function WebGISPage() {
           selectedCategory={selectedCategory}
           onCategoryChange={setSelectedCategory}
           onOpenReportModal={() => setIsReportModalOpen(true)}
+          onOpenMyReportsModal={() => setIsMyReportsOpen(true)}
         />
       </div>
 
@@ -510,6 +514,14 @@ export default function WebGISPage() {
       <ReportModal
         isOpen={isReportModalOpen}
         onClose={() => setIsReportModalOpen(false)}
+        onOpenMyReports={() => setIsMyReportsOpen(true)}
+      />
+
+      {/* 7. MODAL STATUS USULAN WARGA */}
+      <MyReportsModal
+        isOpen={isMyReportsOpen}
+        onClose={() => setIsMyReportsOpen(false)}
+        onOpenNewProposal={() => setIsReportModalOpen(true)}
       />
     </main>
   );

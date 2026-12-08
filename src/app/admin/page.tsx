@@ -36,20 +36,30 @@ export default function AdminDashboardPage() {
   // Navigation & Theme State
   const [activeTab, setActiveTab] = useState<AdminTab>("overview");
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(true);
 
-  // Form modal state ( mendukung Edit Bengkel maupun Kalibrasi Usulan Laporan Warga )
+  // Form modal state (mendukung Edit Bengkel maupun Kalibrasi Usulan Laporan Warga)
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedBengkel, setSelectedBengkel] = useState<Bengkel | null>(null);
   const [draftLaporan, setDraftLaporan] = useState<LaporanBengkel | null>(null);
 
   useEffect(() => {
-    setIsDarkMode(document.documentElement.classList.contains("dark"));
+    const savedTheme = localStorage.getItem("webgis-theme");
+    const shouldBeDark = savedTheme
+      ? savedTheme === "dark"
+      : document.documentElement.classList.contains("dark");
+    setIsDarkMode(shouldBeDark);
+    if (shouldBeDark) {
+      document.documentElement.classList.add("dark");
+    } else {
+      document.documentElement.classList.remove("dark");
+    }
   }, []);
 
   const toggleTheme = () => {
     const next = !isDarkMode;
     setIsDarkMode(next);
+    localStorage.setItem("webgis-theme", next ? "dark" : "light");
     if (next) {
       document.documentElement.classList.add("dark");
     } else {
@@ -122,8 +132,8 @@ export default function AdminDashboardPage() {
     setIsModalOpen(true);
   };
 
-  const openEditModal = (b: Bengkel) => {
-    setDraftLaporan(null);
+  const openEditModal = (b: Bengkel, fromLaporan?: LaporanBengkel) => {
+    setDraftLaporan(fromLaporan || null);
     setSelectedBengkel(b);
     setIsModalOpen(true);
   };
@@ -185,34 +195,34 @@ export default function AdminDashboardPage() {
   };
 
   return (
-    <div className="min-h-[100dvh] w-full flex bg-[#F8FAFC] dark:bg-[#090D16] text-slate-900 dark:text-slate-100 font-sans transition-colors">
+    <div className="min-h-[100dvh] w-full flex bg-zinc-50 dark:bg-[#09090b] text-zinc-900 dark:text-zinc-100 font-sans transition-colors">
       {/* MOBILE OVERLAY BACKDROP */}
       {isMobileSidebarOpen && (
         <div
           onClick={() => setIsMobileSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-slate-950/50 backdrop-blur-xs lg:hidden"
+          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
         />
       )}
 
       {/* SIDEBAR KIRI (Fixed Desktop / Drawer Mobile) */}
       <aside
-        className={`fixed top-0 left-0 z-50 h-[100dvh] w-64 shrink-0 flex flex-col bg-white dark:bg-[#0B0F19] border-r border-slate-200 dark:border-slate-800/90 transition-transform duration-200 ease-out ${
+        className={`fixed top-0 left-0 z-50 h-[100dvh] w-64 shrink-0 flex flex-col bg-white dark:bg-[#0c0c0e] border-r border-zinc-200 dark:border-zinc-800/80 transition-transform duration-200 ease-out ${
           isMobileSidebarOpen
             ? "translate-x-0"
             : "-translate-x-full lg:translate-x-0"
         }`}
       >
         {/* Sidebar Brand Header */}
-        <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800/90">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-zinc-200/80 dark:border-zinc-800/80">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-lg bg-[#1B4EF5] flex items-center justify-center text-white shrink-0">
+            <div className="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-white flex items-center justify-center text-white dark:text-zinc-950 shrink-0">
               <Shield className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-bold tracking-tight text-slate-950 dark:text-white truncate">
+              <div className="text-xs font-bold tracking-tight text-zinc-950 dark:text-white truncate">
                 GIS Bengkel Jambu
               </div>
-              <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-[10px] font-mono text-zinc-500 dark:text-zinc-400 truncate">
                 ADMIN CONSOLE
               </div>
             </div>
@@ -221,7 +231,7 @@ export default function AdminDashboardPage() {
           <button
             type="button"
             onClick={() => setIsMobileSidebarOpen(false)}
-            className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="lg:hidden p-1.5 rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -229,13 +239,15 @@ export default function AdminDashboardPage() {
 
         {/* Workspace Area Info */}
         <div className="px-3 pt-4 pb-2">
-          <div className="px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 flex items-center gap-2">
-            <MapPin className="w-3.5 h-3.5 text-[#1B4EF5] shrink-0" />
+          <div className="px-3 py-2.5 rounded-xl bg-zinc-50 dark:bg-[#111114] border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
+              <MapPin className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            </div>
             <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-slate-800 dark:text-slate-200 truncate">
+              <div className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                 Desa Jambu, Mlonggo
               </div>
-              <div className="text-[10px] font-mono text-slate-400 truncate">
+              <div className="text-[10px] font-mono text-zinc-400 dark:text-zinc-500 truncate">
                 -6.5260, 110.7108
               </div>
             </div>
@@ -244,7 +256,7 @@ export default function AdminDashboardPage() {
 
         {/* Navigation Menu */}
         <nav className="flex-1 px-3 py-2 space-y-1 overflow-y-auto">
-          <div className="px-3 py-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          <div className="px-3 py-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
             Menu Utama
           </div>
 
@@ -259,18 +271,18 @@ export default function AdminDashboardPage() {
                   setActiveTab(item.id);
                   setIsMobileSidebarOpen(false);
                 }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium transition-all cursor-pointer ${
                   isActive
-                    ? "bg-[#1B4EF5]/10 dark:bg-[#1B4EF5]/15 text-[#1B4EF5] dark:text-blue-400 font-semibold"
-                    : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200"
+                    ? "bg-zinc-900 dark:bg-zinc-800/90 text-white font-semibold shadow-xs"
+                    : "text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-950 dark:hover:text-zinc-200"
                 }`}
               >
                 <span className="flex items-center gap-2.5 truncate">
                   <Icon
                     className={`w-4 h-4 shrink-0 ${
                       isActive
-                        ? "text-[#1B4EF5] dark:text-blue-400"
-                        : "text-slate-400 dark:text-slate-500"
+                        ? "text-emerald-400"
+                        : "text-zinc-400 dark:text-zinc-500"
                     }`}
                   />
                   <span className="truncate">{item.label}</span>
@@ -280,10 +292,10 @@ export default function AdminDashboardPage() {
                   <span
                     className={`ml-2 px-1.5 py-0.5 rounded-md text-[10px] font-mono font-semibold ${
                       item.id === "laporan"
-                        ? "bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30"
                         : isActive
-                          ? "bg-[#1B4EF5] text-white"
-                          : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                          ? "bg-white/15 text-white"
+                          : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
                     }`}
                   >
                     {item.badge}
@@ -293,26 +305,26 @@ export default function AdminDashboardPage() {
             );
           })}
 
-          <div className="pt-4 mt-4 border-t border-slate-100 dark:border-slate-800/80">
-            <div className="px-3 py-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+          <div className="pt-4 mt-4 border-t border-zinc-100 dark:border-zinc-800/80">
+            <div className="px-3 py-1.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
               Akses Cepat
             </div>
             <Link
               href="/"
-              className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-slate-200 transition-colors"
+              className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900 hover:text-zinc-950 dark:hover:text-zinc-200 transition-colors"
             >
               <span>Buka Peta Publik</span>
-              <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+              <ExternalLink className="w-3.5 h-3.5 text-zinc-400" />
             </Link>
           </div>
         </nav>
 
         {/* Sidebar Footer Logout */}
-        <div className="p-3 border-t border-slate-200 dark:border-slate-800/90">
+        <div className="p-3 border-t border-zinc-200/80 dark:border-zinc-800/80">
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/70 text-xs font-semibold transition-colors cursor-pointer"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/60 text-xs font-semibold transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Keluar Sesi Admin</span>
@@ -323,23 +335,23 @@ export default function AdminDashboardPage() {
       {/* MAIN CONTENT SHELL */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Topbar Tetap (Fixed) 56px */}
-        <header className="fixed top-0 left-0 lg:left-64 right-0 z-30 h-14 px-4 sm:px-6 lg:px-8 bg-white/95 dark:bg-[#0B0F19]/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/90 flex items-center justify-between gap-3">
+        <header className="fixed top-0 left-0 lg:left-64 right-0 z-30 h-14 px-4 sm:px-6 lg:px-8 bg-white/90 dark:bg-[#0c0c0e]/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setIsMobileSidebarOpen(true)}
               aria-label="Buka Menu"
-              className="lg:hidden p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 cursor-pointer"
+              className="lg:hidden p-2 rounded-lg bg-zinc-100 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-200 cursor-pointer"
             >
               <Menu className="w-4 h-4" />
             </button>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 truncate">
+            <div className="flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400 truncate">
               <span className="hidden sm:inline">Admin</span>
-              <span className="hidden sm:inline text-slate-300 dark:text-slate-700">
+              <span className="hidden sm:inline text-zinc-300 dark:text-zinc-700">
                 /
               </span>
-              <span className="font-semibold text-slate-900 dark:text-white truncate">
+              <span className="font-semibold text-zinc-950 dark:text-white truncate">
                 {pageTitles[activeTab].title}
               </span>
             </div>
@@ -351,10 +363,10 @@ export default function AdminDashboardPage() {
               type="button"
               onClick={fetchData}
               title="Segarkan Data"
-              className="p-2 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="p-2 rounded-lg bg-zinc-50 dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               <RefreshCw
-                className={`w-4 h-4 ${isLoading ? "animate-spin text-[#1B4EF5]" : ""}`}
+                className={`w-4 h-4 ${isLoading ? "animate-spin text-emerald-500" : ""}`}
               />
             </button>
 
@@ -362,19 +374,29 @@ export default function AdminDashboardPage() {
               type="button"
               onClick={toggleTheme}
               title="Ganti Mode Terang / Gelap"
-              className="p-2 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-zinc-50 dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
             >
               {isDarkMode ? (
-                <Sun className="w-4 h-4 text-amber-400" />
+                <>
+                  <Sun className="w-4 h-4 text-amber-400" />
+                  <span className="hidden md:inline text-[11px] font-medium">
+                    Terang
+                  </span>
+                </>
               ) : (
-                <Moon className="w-4 h-4 text-slate-700" />
+                <>
+                  <Moon className="w-4 h-4 text-zinc-700" />
+                  <span className="hidden md:inline text-[11px] font-medium">
+                    Gelap
+                  </span>
+                </>
               )}
             </button>
 
             <button
               type="button"
               onClick={openCreateModal}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#1B4EF5] hover:bg-[#153ECC] text-white text-xs font-semibold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-950 text-xs font-semibold transition-colors cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Tambah Bengkel</span>
@@ -383,20 +405,21 @@ export default function AdminDashboardPage() {
         </header>
 
         {/* Main Workspace Content */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-8 space-y-6">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-20 pb-10 space-y-6">
           {/* Page Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200/80 dark:border-slate-800/80">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-zinc-200/80 dark:border-zinc-800/80">
             <div>
-              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-950 dark:text-white">
+              <h1 className="text-lg sm:text-xl font-bold tracking-tight text-zinc-950 dark:text-white">
                 {pageTitles[activeTab].title}
               </h1>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
                 {pageTitles[activeTab].subtitle}
               </p>
             </div>
 
-            <div className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-              PEMDES JAMBU • KAB. JEPARA
+            <div className="inline-flex items-center gap-2 self-start sm:self-auto px-2.5 py-1 rounded-md bg-zinc-100 dark:bg-[#111114] border border-zinc-200/80 dark:border-zinc-800 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>PEMDES JAMBU • KAB. JEPARA</span>
             </div>
           </div>
 
